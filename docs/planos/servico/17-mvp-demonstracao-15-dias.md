@@ -620,3 +620,33 @@ A jornada pública de Production e as medições de capacidade estão no [relat�
 - Uma consulta `supabase db query --remote=acxcqtknxjiwopdtjxoc --read-only` restrita ao UUID sintético do relato retornou `denuncias_abertas=1` e `respostas_pendentes=1`. A consulta não selecionou texto, contato ou outros relatos.
 - Uma tentativa conjunta de contar também pela view `v_respostas_publicas` foi recusada pelo banco com `permission denied for function gerado_visivel`; não houve mutação. A consulta seguinte retirou a view e confirmou os dois registros pendentes diretamente pelas tabelas. A página pública recarregada não apresentou a resposta pendente.
 - A denúncia e a resposta estão persistidas, mas ainda não foram resolvidas/revisadas pela interface administrativa Production. A próxima etapa requer reabrir o console `/admin` com uma sessão autorizada que complete MFA/AAL2. A autorização não será simulada por SQL nem substituída por uma chamada com chave privilegiada.
+
+### Retomada: participação Production e ordem de validação — 02/12/2026
+
+- O objetivo vigente mantém o MVP funcional como resultado; por orientação do responsável, a execução atual prioriza implementação e conclusão das jornadas. A bateria de testes, incluindo testes de sessões/carga, fica agrupada para o fechamento integrado. Não repetir agora baterias que já passaram. Esta decisão de sequência não reduz os critérios funcionais finais do objetivo.
+- O checkout permanece em `main`, em `a46fa141c1c54e0d6185ab2c195d7e312725a2e1`, igual a `origin/main`. Os documentos `docs/api-contratos.md`, `docs/planos/servico/13-fechamento-go-mvp.md` e `docs/planos/servico/README.md` já estavam staged e foram preservados sem edição.
+- A CLI autenticada da Vercel identifica a equipe `mercurygestoria-9113` e o projeto autorizado `observatorio-go`. `vercel inspect` confirmou o deployment `dpl_Hp4mX8vsq99hLmzCAvhgZ5RyDLwK` como `READY`, alvo Production, com o alias `observatorio-go.vercel.app`. A chamada automatizada de `/api/saude` recebeu HTTP 429 da página de Security Checkpoint da Vercel; isso não revela o estado do handler e não foi contado como validação da aplicação.
+- A CLI Supabase lista `acxcqtknxjiwopdtjxoc` como projeto Production ativo. Em consulta agregada `--read-only`, limitada ao UUID sintético `597913f3-f4ff-4371-a9bb-773ca2eae56f`, o banco retornou `denuncias_abertas=1`, `respostas_pendentes=1` e `eventos_auditoria=0`. A consulta não selecionou texto, contato ou dados de outros relatos; nenhuma mutação foi feita.
+- A revisão dessas duas participações ainda depende da interface administrativa autenticada com MFA/AAL2. Não substituir esse passo por SQL, chave privilegiada ou sessão simulada. Enquanto isso, permanecem concluídas as frentes independentes anteriormente evidenciadas; não houve alteração de código, banco, configuração Vercel ou deployment nesta retomada.
+
+### Recuperação do acesso à demonstração — 02/12/2026
+
+- O arquivo local `observatorio-privado/mvp-demo-code.txt` existe; seu conteúdo não foi lido nem copiado para esta documentação. O portão da página inicial rotula o campo como “Código de acesso” em “Dados de demonstração”; ele não aceita o TOTP do administrador.
+- `MODO_ADMIN_SEGREDO` aparece no Vercel Production como `Hidden`. `vercel env run` informou que valores Secret de Production não podiam ser puxados e carregou `.env.local`; portanto, a presença local da variável não comprova que o valor corresponda ao segredo atualmente publicado. Nenhum segredo foi exibido ou alterado.
+- Orientação operacional: tentar o código guardado no arquivo local no campo de demonstração. Se não for aceito, o responsável deve trocar `MODO_ADMIN_SEGREDO` em Production por um novo código e gerar um novo deployment; após liberar o site, o console `/admin` ainda exige a autenticação institucional e MFA/AAL2.
+
+### Revisão AAL2 da denúncia e resposta sintéticas — 02/12/2026
+
+- No alias Production, a interface confirmou sessão `superadmin` com AAL2. Foi aberto apenas o protocolo sintético `OG-26-558176CE` (`597913f3-f4ff-4371-a9bb-773ca2eae56f`), explicitamente marcado como fictício e sem dados pessoais.
+- A denúncia `[DEMO-E2E-20261127]` dizia que não descrevia fato real nem acusava pessoa ou órgão; foi resolvida como `improcedente` pela fila autenticada. A resposta `[DEMO-E2E-20261127]` dizia que não representava providência real nem órgão; foi `rejeitada` com o motivo “Conteúdo sintético de demonstração; não descreve providência real nem representa órgão.”, para evitar publicação de uma resposta oficial fictícia.
+- A interface mostrou a denúncia no filtro `Improcedente`, a resposta no filtro `Rejeitada` e os eventos `resolver_denuncia` e `resposta_rejeitar` na auditoria do console.
+- Consulta Supabase `--read-only`, limitada ao mesmo UUID, confirmou `denuncias_abertas=0`, `denuncias_improcedentes=1`, `respostas_pendentes=0`, `respostas_rejeitadas=1`, `auditorias_denuncia=1` e `auditorias_resposta=1`. Nenhum texto, contato ou dado de outro relato foi consultado; não houve mutação direta no banco.
+- A sessão operacional permitida atuou exclusivamente nesses itens sintéticos. A revisão funcional pública e administrativa no runtime está concluída para as jornadas descritas. A bateria integrada de testes, typecheck, lint e build é executada agora no fechamento, conforme a ordem autorizada pelo responsável; fotos permanecem desligadas em Production até aprovação do gate jurídico/operacional.
+
+### Rodada integrada final — 02/12/2026
+
+- `npm test`: 72 arquivos e 693 testes aprovados. `npm run db:test` passou em todas as migrations e checagens PGlite. `npm run typecheck` passou.
+- `npm run lint` terminou com zero erros e um aviso existente de `<img>` em `src/app/problema/[id]/opengraph-image.tsx:20`.
+- `npm run build` passou com a fixture vazia de CI em `127.0.0.1:54321`, `VERCEL_ENV=development` e chaves dummy, gerando 54 páginas. Os logs `503` de health/configuração são esperados: a fixture não implementa health e não consultou Supabase remoto.
+- `npm run ci:check-public-bundle` passou com os marcadores dummy. `git diff --check` passou. A fixture foi encerrada e a porta 54321 ficou livre.
+- Os testes de sessões/carga ficaram fora desta rodada por orientação do responsável. O objetivo ativo não exige declarar um patamar de concorrência.
