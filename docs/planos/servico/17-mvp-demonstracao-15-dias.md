@@ -650,3 +650,9 @@ A jornada pública de Production e as medições de capacidade estão no [relat�
 - `npm run build` passou com a fixture vazia de CI em `127.0.0.1:54321`, `VERCEL_ENV=development` e chaves dummy, gerando 54 páginas. Os logs `503` de health/configuração são esperados: a fixture não implementa health e não consultou Supabase remoto.
 - `npm run ci:check-public-bundle` passou com os marcadores dummy. `git diff --check` passou. A fixture foi encerrada e a porta 54321 ficou livre.
 - Os testes de sessões/carga ficaram fora desta rodada por orientação do responsável. O objetivo ativo não exige declarar um patamar de concorrência.
+
+### Origem do runtime e publicação final — 02/12/2026
+
+- O commit `b20d01eba82f30b6453d6ae763a431b79b1a9fe8` foi enviado em fast-forward para `origin/main`; contém somente documentação do Plano 17. Nenhum arquivo de aplicação foi alterado depois do SHA de código `a46fa141c1c54e0d6185ab2c195d7e312725a2e1`.
+- O painel Vercel confirmou o deployment `dpl_iXcbB6FZJGGKDgM5oTwjg6XaQJYv` como `READY` em Production, com alias `observatorio-go.vercel.app`. A origem Git exibida é `main` no commit de aplicação `a46fa141c1c54e0d6185ab2c195d7e312725a2e1`, que contém o código validado e já publicado. O commit `b20d01e` é posterior e apenas documental, sem mudança de runtime; não foi iniciado redeploy manual.
+- A validação final do código local corresponde ao mesmo SHA `a46fa`; depois dela houve apenas alterações no Plano 17 e seu commit/push. Nenhuma migration, configuração remota ou código de aplicação mudou nesta documentação.
