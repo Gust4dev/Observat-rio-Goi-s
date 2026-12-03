@@ -1,19 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 import { HeroInicio } from "./HeroInicio";
 import type { ResumoSemana } from "@/lib/dados/semana";
 
 const municipios = [{ slug: "goiania", nome: "Goiânia" }, { slug: "anapolis", nome: "Anápolis" }];
-const vazio: ResumoSemana = { total: 0, categoriaLider: null, pontos: [] };
+const vazio: ResumoSemana = { total: 0, categoriaLider: null, pontos: [], destaques: [] };
 const render = (resumo: ResumoSemana, extra: { indicadores?: { total_ocorrencias: number; municipios_com_registros: number } | null; demonstracao?: boolean } = {}) =>
   renderToStaticMarkup(createElement(HeroInicio, { resumo, municipios, demonstracao: false, ...extra }));
 
 describe("HeroInicio", () => {
   it("(a) manchete com categoria líder e singular", () => {
-    const resumo: ResumoSemana = { total: 12, categoriaLider: { slug: "saude", nome: "Saúde", total: 7 }, pontos: [{ slug: "goiania", nome: "Goiânia", total: 5 }] };
+    const resumo: ResumoSemana = { ...vazio, total: 12, categoriaLider: { slug: "saude", nome: "Saúde", total: 7 } };
     const h1 = render(resumo).match(/<h1[^>]*>(.*?)<\/h1>/)![1];
     expect(h1).toContain("7 relatos sobre Saúde nos últimos 7 dias");
     const um = render({ ...resumo, categoriaLider: { slug: "saude", nome: "Saúde", total: 1 } }).match(/<h1[^>]*>(.*?)<\/h1>/)![1];
@@ -33,14 +32,17 @@ describe("HeroInicio", () => {
     expect(html).not.toContain("Onde mais se fala agora");
     expect(html).toContain("Mapa de Goiás sem destaques nos últimos 7 dias");
   });
-  it("(d) lista um link por ponto", () => {
-    const resumo: ResumoSemana = { total: 9, categoriaLider: { slug: "saude", nome: "Saúde", total: 6 }, pontos: [{ slug: "goiania", nome: "Goiânia", total: 5 }, { slug: "anapolis", nome: "Anápolis", total: 3 }] };
-    const html = render(resumo);
-    expect(html).toContain("Onde mais se fala agora");
-    expect(html).toContain('href="/municipios/goiania"');
-    expect(html).toContain('href="/municipios/anapolis"');
+  it("(d) usa os destaques temáticos no mapa sem exibir rótulos permanentes", () => {
+    const html = render({
+      ...vazio,
+      total: 21,
+      pontos: [{ slug: "catalao", nome: "Catalão", total: 6 }],
+      destaques: [{ slug: "goiania", nome: "Goiânia", total: 15, categoria: { slug: "iluminacao", nome: "Iluminação" } }],
+    });
+    expect(html).toContain('aria-label="Destaque em Goiânia"');
     expect(html).not.toContain('href="/municipios/catalao"');
-    expect(html.match(/<circle/g)).toHaveLength(2);
+    expect(html).not.toContain(">Goiânia<");
+    expect(html).not.toContain("15 relatos sobre Iluminação");
   });
   it("(e) CTA de registro", () => {
     expect(render(vazio)).toContain('href="/registrar"');
@@ -49,9 +51,5 @@ describe("HeroInicio", () => {
   it("(f) selo de demonstração só quando demonstracao", () => {
     expect(render(vazio, { demonstracao: true })).toContain("Dados gerados (fictícios)");
     expect(render(vazio)).not.toContain("Dados gerados (fictícios)");
-  });
-  it("(g) não usa o mapa interativo", () => {
-    expect(readFileSync("src/components/HeroInicio.tsx", "utf8")).not.toContain("MapaGoias");
-    expect(render(vazio)).not.toContain("Mapa interativo");
   });
 });

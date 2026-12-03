@@ -10,7 +10,7 @@ import type { ResumoSemana } from "@/lib/dados/semana";
 import catalogoMapa from "@/lib/mapa/municipios.json";
 import { modoAtual } from "@/lib/modo/servidor";
 
-const RESUMO_VAZIO: ResumoSemana = { total: 0, categoriaLider: null, pontos: [] };
+const RESUMO_VAZIO: ResumoSemana = { total: 0, categoriaLider: null, pontos: [], destaques: [] };
 
 /** Conteúdo de dados da home: renderizar sob Suspense com Cache Components. */
 export async function HomeConteudo() {

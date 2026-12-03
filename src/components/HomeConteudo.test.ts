@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 afterEach(() => vi.unstubAllEnvs());
 const dados = vi.hoisted(() => ({ indicadores: vi.fn(), recentes: vi.fn(), semana: vi.fn(), catalogo: vi.fn() }));
-beforeEach(() => { dados.indicadores.mockResolvedValue(null); dados.recentes.mockResolvedValue([]); dados.semana.mockReset(); dados.semana.mockResolvedValue({total:0,categoriaLider:null,pontos:[]}); });
+beforeEach(() => { dados.indicadores.mockResolvedValue(null); dados.recentes.mockResolvedValue([]); dados.semana.mockReset(); dados.semana.mockResolvedValue({total:0,categoriaLider:null,pontos:[],destaques:[]}); });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 beforeEach(() => dados.catalogo.mockImplementation(async () => (await import("@/lib/mapa/municipios.json")).default));
 vi.mock("@/lib/dados/consultas", async (original) => ({ ...await original<typeof import("@/lib/dados/consultas")>(), listarMunicipios: dados.catalogo, resumoSemana: dados.semana, indicadoresGerais: dados.indicadores, ultimosProblemas: dados.recentes }));
@@ -20,11 +20,11 @@ describe("home", () => {
   expect(html).toContain("Ainda não há indicadores disponíveis");
   expect(html).toContain("Ainda não há relatos publicados");
  });
- it("mostra a manchete de 7 dias e a lista de destaques", async () => {
-  dados.semana.mockResolvedValue({total:8,categoriaLider:{slug:"saude",nome:"Saúde",total:5},pontos:[{slug:"goiania",nome:"Goiânia",total:4}]});
+ it("mostra a manchete de 7 dias e a bolha do destaque", async () => {
+  dados.semana.mockResolvedValue({total:8,categoriaLider:{slug:"saude",nome:"Saúde",total:5},pontos:[],destaques:[{slug:"goiania",nome:"Goiânia",total:4,categoria:{slug:"saude",nome:"Saúde"}}]});
   const html = renderToStaticMarkup(await HomeConteudo());
   expect(html).toContain("5 relatos sobre Saúde nos últimos 7 dias");
-  expect(html).toContain('href="/municipios/goiania"');
+  expect(html).toContain('aria-label="Destaque em Goiânia"');
  });
  it("não cai quando o resumo semanal falha", async () => {
   dados.semana.mockRejectedValueOnce(new Error("rede indisponível"));

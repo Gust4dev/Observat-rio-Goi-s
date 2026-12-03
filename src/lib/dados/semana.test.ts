@@ -13,7 +13,30 @@ describe("agregarSemana", () => {
   });
 
   it("lista vazia", () => {
-    expect(agregarSemana([])).toEqual({ total: 0, categoriaLider: null, pontos: [] });
+    expect(agregarSemana([])).toEqual({ total: 0, categoriaLider: null, pontos: [], destaques: [] });
+  });
+
+  it("destaca apenas o tema mais frequente de cada município e aplica o mínimo por tema", () => {
+    const r = agregarSemana([
+      ...varias("a", 4, "saude"), ...varias("a", 5, "iluminacao"),
+      ...varias("b", 6, "saude"),
+      ...varias("c", 2, "saude"), ...varias("c", 2, "iluminacao"),
+    ]);
+    expect(r.categoriaLider?.slug).toBe("saude");
+    expect(r.destaques).toEqual([
+      { slug: "b", nome: "B", total: 6, categoria: { slug: "saude", nome: "SAUDE" } },
+      { slug: "a", nome: "A", total: 5, categoria: { slug: "iluminacao", nome: "ILUMINACAO" } },
+    ]);
+  });
+
+  it("limita os destaques a cinco e desempata municípios e temas por slug", () => {
+    const r = agregarSemana([
+      ...varias("f", 3), ...varias("e", 3), ...varias("d", 3), ...varias("c", 3),
+      ...varias("b", 3, "saude"), ...varias("b", 3, "iluminacao"), ...varias("a", 3),
+    ]);
+    expect(r.destaques.map((d) => [d.slug, d.categoria.slug])).toEqual([
+      ["a", "saude"], ["b", "iluminacao"], ["c", "saude"], ["d", "saude"], ["e", "saude"],
+    ]);
   });
 
   it("município com 2 relatos não aparece em pontos nem tem seu total serializado", () => {
