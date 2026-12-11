@@ -1,5 +1,5 @@
 import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/registro/schemas";
-export const ETAPAS = ["Local", "Categoria", "Relato", "Fotos", "Identificação e revisão"] as const;
+export const ETAPAS = ["Local", "Categoria", "Relato", "Fotos", "Revisão"] as const;
 export type CamposRegistro = { municipio: string; categoria: string; titulo: string; descricao: string };
 export function validarEtapa(campos: CamposRegistro, etapa: number): Partial<Record<keyof CamposRegistro, string>> {
  const erros: Partial<Record<keyof CamposRegistro, string>> = {};
@@ -22,13 +22,13 @@ export function protocoloConfirmado(status: number, payload: Record<string, unkn
  return status === 201 && typeof payload.protocolo === "string" && payload.protocolo.trim() ? payload.protocolo : null;
 }
 
-export async function enviarRegistro(corpo: object, rede: typeof fetch = fetch): Promise<string> {
+export async function enviarRegistro(corpo: object, rede: typeof fetch = fetch): Promise<{ id: string; protocolo: string }> {
  const resposta = await rede("/api/registrar", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(corpo), cache:"no-store" });
  const dados: unknown = await resposta.json().catch(() => null);
  const payload = dados && typeof dados === "object" ? dados as Record<string, unknown> : {};
  const detalhe = payload.erro && typeof payload.erro === "object" ? payload.erro as Record<string, unknown> : {};
  if (!resposta.ok) throw Object.assign(new Error("envio recusado"), {status:resposta.status, codigo:detalhe.codigo});
  const protocolo = protocoloConfirmado(resposta.status, payload);
- if (!protocolo) throw new Error("Não foi possível confirmar o envio.");
- return protocolo;
+ if (!protocolo || typeof payload.id !== "string") throw new Error("Não foi possível confirmar o envio.");
+ return { id: payload.id, protocolo };
 }

@@ -1,20 +1,15 @@
 import { criarLoggerRequisicao, type EstadoBanco } from "@/lib/observabilidade/logger";
 import { resolveSupabaseKeys, supabaseApiHeaders } from "@/lib/supabase-keys.mjs";
-import { publicSupabaseOriginAllowed, supabaseProjectRef } from "@/lib/supabase-origin";
 
 async function verificarBanco(): Promise<EstadoBanco> {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!publicSupabaseOriginAllowed(
-    base,
-    process.env.SUPABASE_PRODUCTION_PROJECT_REF,
-    process.env.SUPABASE_PRODUCTION_DATA_APPROVED,
-  )) return "nao_configurado";
   const { publicKey: chave } = resolveSupabaseKeys(process.env);
   if (!base || !chave) return "nao_configurado";
 
   try {
-    const url = new URL(`${base.replace(/\/+$/, "")}/rest/v1/municipios?select=slug&limit=1`);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return "indisponivel";
+    const origem = new URL(base);
+    if (origem.protocol !== "https:" || !origem.hostname.endsWith(".supabase.co") || origem.username || origem.password || origem.pathname !== "/" || origem.search || origem.hash) return "indisponivel";
+    const url = new URL("/rest/v1/municipios?select=slug&limit=1", origem);
     const resposta = await fetch(url.toString(), {
       method: "HEAD",
       headers: supabaseApiHeaders(chave),
@@ -31,14 +26,10 @@ async function verificarBanco(): Promise<EstadoBanco> {
 export async function GET(request: Request): Promise<Response> {
   const inicio = performance.now();
   const logger = criarLoggerRequisicao(request);
-  const refConfigurada = supabaseProjectRef(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const origemConfirmada = Boolean(
-    refConfigurada && refConfigurada === process.env.SUPABASE_PRODUCTION_PROJECT_REF?.trim(),
-  );
   const banco = await verificarBanco();
   const status = banco === "ok" ? 200 : 503;
   logger.registrar("saude.verificada", { status, banco, duracaoMs: performance.now() - inicio });
-  return Response.json({ aplicacao: "ok", banco, origem_confirmada: origemConfirmada }, {
+  return Response.json({ aplicacao: "ok", banco }, {
     status,
     headers: {
       "Cache-Control": "no-store",

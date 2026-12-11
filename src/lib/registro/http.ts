@@ -1,10 +1,7 @@
 import "server-only";
-import { isIP } from "node:net";
 import { z, type ZodType } from "zod";
 import { ErroRegistro, respostaErro } from "./erros";
-import { bytea, chaveLimite, hmacOrigem } from "./seguranca";
-import { configServidor, rpc } from "./servidor";
-import { mesmaOrigem } from "../seguranca/origem";
+import type { configServidor } from "./servidor";
 import { resolveSupabaseKeys, supabaseApiHeaders } from "../supabase-keys.mjs";
 
 type Operacao = "registrar" | "acompanhar" | "excluir" | "foto";
@@ -22,10 +19,9 @@ export function falhaHttp(erro: unknown, operacao: Operacao, etapa?: string) {
   const r = respostaErro(erro); r.headers.set("Referrer-Policy", "no-referrer"); return r;
 }
 
-export async function entradaHttp<T>(request: Request, schema: ZodType<T>, token = false): Promise<T> {
+export async function entradaHttp<T>(request: Request, schema: ZodType<T>): Promise<T> {
   const url = new URL(request.url);
-  if (!mesmaOrigem(request) || request.headers.get("sec-fetch-site") === "cross-site") throw new ErroRegistro("origem_invalida");
-  if (url.search) throw new ErroRegistro(token ? "token_invalido" : "entrada_invalida");
+  if (url.search) throw new ErroRegistro("entrada_invalida");
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new ErroRegistro("corpo_invalido");
   const tamanho = request.headers.get("content-length");
   if (tamanho && (!/^\d+$/.test(tamanho) || Number(tamanho) > MAX_CORPO_BYTES)) throw new ErroRegistro("corpo_grande");
@@ -47,30 +43,8 @@ export async function entradaHttp<T>(request: Request, schema: ZodType<T>, token
     corpo = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch { throw new ErroRegistro("corpo_invalido"); }
   const resultado = schema.safeParse(corpo);
-  if (!resultado.success) throw new ErroRegistro(token && resultado.error.issues.some((issue) => issue.path[0] === "token") ? "token_invalido" : "entrada_invalida");
+  if (!resultado.success) throw new ErroRegistro("entrada_invalida");
   return resultado.data;
-}
-
-export function origemHttp(request: Request, config: ConfigRegistro): string {
-  // Vercel sobrescreve XFF no ingresso. Fora dela, o header do público não é confiável.
-  let endereco = "local-sem-endereco";
-  if (process.env.VERCEL === "1") {
-    const informado = request.headers.get("x-forwarded-for")?.trim();
-    if (!informado || !isIP(informado)) throw new ErroRegistro("indisponivel");
-    endereco = informado;
-  } else if (process.env.NODE_ENV === "production" && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname)) throw new ErroRegistro("indisponivel");
-  // UA não compõe a chave: o cliente poderia mudá-lo para contornar o limite.
-  return hmacOrigem(config.hmacSegredo, endereco, "");
-}
-
-export async function limitarHttp(request: Request, config: ConfigRegistro, operacao: Operacao) {
-  const origem = origemHttp(request, config);
-  const permitida = await rpc("consumir_limite", {
-    p_chave: bytea(chaveLimite(config.hmacSegredo, operacao, origem)),
-    p_janela: `${config.limites.janelaSegundos} seconds`, p_maximo: config.limites[operacao],
-  }, z.boolean(), config);
-  if (!permitida) throw new ErroRegistro("limite_excedido");
-  return origem;
 }
 
 export async function resolverReferencia(recurso: "municipios" | "categorias", slug: string, config: ConfigRegistro): Promise<number> {
@@ -87,19 +61,4 @@ export async function resolverReferencia(recurso: "municipios" | "categorias", s
   if (!resultado.success) throw new ErroRegistro("indisponivel");
   if (!resultado.data.length) throw new ErroRegistro("entrada_invalida");
   return resultado.data[0].id;
-}
-
-export async function verificarTurnstile(token: string, config: ConfigRegistro) {
-  if (!config.turnstileSecret) throw new ErroRegistro("indisponivel");
-  let r: Response;
-  try { r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret: config.turnstileSecret, response: token }), signal: AbortSignal.timeout(8000) }); }
-  catch { throw new ErroRegistro("indisponivel"); }
-  if (!r.ok) throw new ErroRegistro("indisponivel");
-  let corpo: unknown; try { corpo = await r.json(); } catch { throw new ErroRegistro("indisponivel"); }
-  const resultado = z.object({ success: z.boolean(), hostname: z.string().optional() }).safeParse(corpo);
-  if (!resultado.success) throw new ErroRegistro("indisponivel");
-  if (!resultado.data.success) throw new ErroRegistro("captcha_invalido");
-  if (config.turnstileHostname && resultado.data.hostname?.toLowerCase() !== config.turnstileHostname) {
-    throw new ErroRegistro("captcha_invalido");
-  }
 }

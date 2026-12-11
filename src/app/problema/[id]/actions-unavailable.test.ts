@@ -9,6 +9,7 @@ vi.mock("next/navigation", async original => ({
 afterEach(() => vi.unstubAllEnvs());
 
 vi.mock("@/lib/dados/consultas", () => ({
+  obterComentariosPublicos: vi.fn(async () => []),
   obterProblema: vi.fn(async () => ({
     problema: {
       id: "11111111-1111-4111-8111-111111111111", protocolo: "GO-123",
@@ -25,23 +26,16 @@ vi.mock("@/lib/dados/consultas", () => ({
 
 import Pagina from "./page";
 
-it("mantém as duas ações adiadas inativas e explica privacidade e limites da contagem", async () => {
+it("mostra ações abertas de participação pública", async () => {
   const html = renderToStaticMarkup(await Pagina({
     params: Promise.resolve({ id: "11111111-1111-4111-8111-111111111111" }),
     searchParams: Promise.resolve({}),
   }));
-  for (const rotulo of ["Também me afeta — indisponível", "Sinalizar este relato — indisponível"]) {
-    const botao = html.match(new RegExp(`<button[^>]*>${rotulo}</button>`))?.[0];
-    expect(botao).toBeDefined();
-    expect(botao).toContain('disabled=""');
-    expect(botao).toContain('type="button"');
-    expect(botao).toContain('aria-describedby="acoes-indisponiveis"');
-  }
-  expect(html).toContain('id="acoes-indisponiveis"');
-  expect(html).toContain("Estas ações aguardam implementação e definição das regras de privacidade.");
+  expect(html).toContain('>Também me afeta</button>');
+  expect(html).toContain('action="/api/denunciar"');
+  expect(html).toContain('action="/api/resposta"');
   expect(html).toContain("A contagem não mede gravidade nem quantidade total de pessoas afetadas.");
-  expect(html).not.toContain("/api/afeta");
-  expect(html).not.toContain("/api/denunciar");
+  expect(html).not.toContain("ações aguardam implementação");
 });
 
 it("exibe as três ações no detalhe da beta protegida com formulários POST", async () => {

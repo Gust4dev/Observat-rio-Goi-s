@@ -1,7 +1,6 @@
 import "server-only";
 import type { ZodType } from "zod";
 import { resolveSupabaseKeys, supabaseApiHeaders } from "../supabase-keys.mjs";
-import { publicSupabaseOriginAllowed } from "../supabase-origin";
 
 // Cliente fetch fino ao PostgREST do Supabase (somente SELECT nas views públicas e tabelas de referência).
 // Sem supabase-js (M2-2). Sempre `select` com lista explícita; query montada com URLSearchParams.
@@ -12,6 +11,7 @@ export const RECURSOS_PERMITIDOS = [
   "v_imagens_publicas",
   "v_atualizacoes_publicas",
   "v_respostas_publicas",
+  "v_comentarios_publicos",
   "v_indicadores_gerais",
   "v_indicadores_municipio_categoria",
   "v_indicadores_mensal",
@@ -75,20 +75,19 @@ export function montarQuery(o: OpcoesConsulta): URLSearchParams {
   return q;
 }
 
-function config(gerados = false): { base: string; chave: string } {
+function config(_gerados = false): { base: string; chave: string } {
+  void _gerados;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const { publicKey, secretKey } = resolveSupabaseKeys(process.env);
-  const chave = gerados ? secretKey : publicKey;
+  const chave = resolveSupabaseKeys(process.env).publicKey;
   if (!url) throw new Error("Variável de ambiente ausente: NEXT_PUBLIC_SUPABASE_URL");
-  if (!publicSupabaseOriginAllowed(
-    url,
-    process.env.SUPABASE_PRODUCTION_PROJECT_REF,
-    process.env.SUPABASE_PRODUCTION_DATA_APPROVED,
-  )) {
-    throw new ErroRest("origem dos dados públicos não confirmada", "origem");
-  }
   if (!chave) throw new ErroRest("credencial de leitura indisponível", "origem");
-  return { base: url.replace(/\/+$/, ""), chave };
+  let origem: URL;
+  try { origem = new URL(url); } catch { throw new ErroRest("origem inválida", "origem"); }
+  const projetoSupabase = origem.protocol === "https:" && origem.hostname.endsWith(".supabase.co");
+  const fixtureLocal = process.env.VERCEL_ENV === "development" && origem.protocol === "http:"
+    && origem.hostname === "127.0.0.1" && origem.port === "54321";
+  if ((!projetoSupabase && !fixtureLocal) || origem.username || origem.password || origem.pathname !== "/" || origem.search || origem.hash) throw new ErroRest("origem inválida", "origem");
+  return { base: origem.origin, chave };
 }
 
 export async function consultar<T>(

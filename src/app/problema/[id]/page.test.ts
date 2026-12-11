@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { obterProblema } from "@/lib/dados/consultas";
 const consulta = vi.hoisted(() => vi.fn());
+const consultarComentarios = vi.hoisted(() => vi.fn());
 const modoAtual = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/dados/consultas", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/dados/consultas")>(), obterProblema: consulta }));
+vi.mock("@/lib/dados/consultas", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/dados/consultas")>(), obterProblema: consulta, obterComentariosPublicos: consultarComentarios }));
 vi.mock("@/lib/modo/servidor", () => ({ modoAtual }));
 import Pagina, { generateMetadata } from "./page";
 type Dados = NonNullable<Awaited<ReturnType<typeof obterProblema>>>;
@@ -16,6 +17,7 @@ beforeEach(() => {
   modoAtual.mockResolvedValue({ gerados: false, alternavel: false });
   dados = { problema: { id, protocolo: "GO-123", titulo: "Rua sem luz", descricao: "<script>alert(1)</script>", situacao: "resolvido", verificado: true, publicado_em: "2026-10-26T12:00:00Z", atualizado_em: "2026-10-27T12:00:00Z", municipio_id: 1, municipio_nome: "Goiânia", municipio_slug: "goiania", categoria_id: 1, categoria_nome: "Iluminação pública", categoria_slug: "iluminacao-publica", confirmacoes_total: 2, tem_resposta_oficial: false, gerado: false }, imagens: [], atualizacoes: [], respostas: [] };
   consulta.mockImplementation(async () => dados);
+  consultarComentarios.mockResolvedValue([]);
 });
 describe("detalhe público", () => {
   it("compartilha somente URL pública, ordena informações e não confirma resolução sem documentos", async () => {
@@ -28,7 +30,8 @@ describe("detalhe público", () => {
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("/acompanhar");
-    expect(html).toContain("disabled");
+    expect(html).toContain("Também me afeta");
+    expect(html).not.toContain("indisponível");
   });
   it("metadata mantém estado honesto e canonical público", async () => {
     const meta = await generateMetadata(props);
@@ -37,7 +40,14 @@ describe("detalhe público", () => {
     expect(meta.alternates?.canonical).toBe(`https://observatorio.example/problema/${id}`);
     expect(JSON.stringify(meta)).not.toContain("GO-123");
   });
-  it("metadata usa o relato gerado quando a sessão de demonstração o habilita", async () => {
+  it("mostra comentários administrativos como texto público sem campo de resposta", async () => {
+    consultarComentarios.mockResolvedValue([{ id: 21, ocorrencia_id: id, autor: "Equipe", texto: "Nota <em>pública</em>", criado_em: "2026-10-27T12:00:00Z" }]);
+    const html = renderToStaticMarkup(await Pagina(props));
+    expect(html).toContain("Comentários da equipe");
+    expect(html).toContain("Nota &lt;em&gt;pública&lt;/em&gt;");
+    expect(html).not.toContain("Responder comentário");
+  });
+  it("renderiza o relato gerado sem credenciais de demonstração", async () => {
     const gerado = { ...dados, problema: { ...dados.problema, titulo: "[GERADO] Semáforo apagado", gerado: true, protocolo: "GERADO-2611-0047" } };
     modoAtual.mockResolvedValue({ gerados: true, alternavel: true });
     consulta.mockImplementation(async (_id: string, incluirGerados = false) => incluirGerados ? gerado : null);
@@ -47,6 +57,7 @@ describe("detalhe público", () => {
     expect(meta.title).toBe("[GERADO] Semáforo apagado");
     expect(meta.description).toContain("Dado gerado (fictício)");
     expect(consulta).toHaveBeenNthCalledWith(2, id, true);
+    expect(renderToStaticMarkup(await Pagina(props))).toContain("[GERADO] Semáforo apagado");
   });
   it("não publica resposta sem data e mostra resolução apenas com justificativa e evidência", async () => {
     dados.respostas = [{ id: 1, ocorrencia_id: id, autor_vinculo: "Órgão pendente", texto: "Resposta pendente", publicada_em: null }];

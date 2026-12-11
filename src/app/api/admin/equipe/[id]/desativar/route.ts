@@ -1,2 +1,5 @@
-import { handleAdmin } from "@/lib/admin/handlers/http";
-export async function POST(req: Request, context: { params: Promise<{ id: string }> }) { return handleAdmin(req, "equipe-desativar", (await context.params).id); }
+import { handleEquipe } from "@/lib/admin/handlers/equipe";
+
+export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
+  return handleEquipe(req, "desativar", (await context.params).id);
+}

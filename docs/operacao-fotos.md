@@ -1,5 +1,7 @@
 # Operação das fotos M4
 
+> Referência histórica do ciclo M4. A reconstrução de identidade retirou o ciclo de moderação pública e os comandos `test:fotos:staging` e `e2e:admin:staging`. Consulte o [inventário atual](seguranca/inventario-variaveis-ambiente-2026-12-03.md) para os nomes e escopos de configuração.
+
 A coleta permanece desligada por padrão (`FOTOS_HABILITADAS=false`). Usar apenas staging fictício até cumprir as travas de privacidade de `plano-m4.md`. Aplicar as migrações M4 antes de executar a limpeza; a reconciliação pública lê o lease administrativo da migração 016 e falha fechada se esse contrato não existir.
 
 ## Limpeza

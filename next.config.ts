@@ -16,17 +16,17 @@ const origemSupabase = host ? `https://${host}` : "";
 // O shell estático do Next contém bootstrap/RSC inline. Nonce global exige renderização
 // dinâmica e é incompatível com PPR; SRI experimental só deu integridade aos arquivos
 // externos no experimento do M3, sem autorizar os scripts inline. O risco residual de
-// 'unsafe-inline' está registrado em docs/plano-m3.md. Turnstile só é liberado no registro.
-const politicaCsp = (comTurnstile = false) => [
+// 'unsafe-inline' está registrado em docs/plano-m3.md. O registro só precisa de blob:
+// para pré-visualizar localmente as imagens escolhidas antes do envio.
+const politicaCsp = (comPreviewLocalDeImagem = false) => [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'" +
-    (comTurnstile ? " https://challenges.cloudflare.com" : "") +
     (process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"),
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: ${comTurnstile ? "blob:" : ""} ${origemSupabase}`.trim(),
+  `img-src 'self' data: ${comPreviewLocalDeImagem ? "blob:" : ""} ${origemSupabase}`.trim(),
   `connect-src 'self' ${origemSupabase}`.trim(),
   "font-src 'self'",
-  comTurnstile ? "frame-src https://challenges.cloudflare.com" : "frame-src 'none'",
+  "frame-src 'none'",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

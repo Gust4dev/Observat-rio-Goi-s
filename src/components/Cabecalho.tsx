@@ -6,6 +6,7 @@ const destinos = [
   { nome: "Dados", href: "/dados" },
   { nome: "Municípios", href: "/municipios" },
   { nome: "Registrar problema", href: "/registrar" },
+  { nome: "Minha conta", href: "/conta" },
 ] as const;
 
 export function ItemNavegacao({ nome, href, pathname, destaque = false }: {

@@ -7,6 +7,7 @@ README.md
 docs/
 db/
 scripts/
+supabase/
 vitest.config.mts
 **/*.test.*
 **/*.spec.*

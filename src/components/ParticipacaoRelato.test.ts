@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ParticipacaoRelato } from "./ParticipacaoRelato";
 
 const hooks = vi.hoisted(() => ({ slots: [] as unknown[], posicao: 0, refresh: vi.fn() }));
+const recarregar = vi.hoisted(() => vi.fn());
 
 // O Vitest do projeto roda em Node, sem DOM. Mantemos os hooks entre
 // renderizações para dirigir os handlers reais e renderizar a saída com React.
@@ -47,6 +48,7 @@ describe("Contagem de participação no detalhe", () => {
   beforeEach(() => {
     hooks.slots.length = 0;
     hooks.refresh.mockReset();
+    vi.stubGlobal("window", { location: { reload: recarregar } }); recarregar.mockReset();
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -64,7 +66,7 @@ describe("Contagem de participação no detalhe", () => {
     resposta.resolve(Response.json({ confirmacao: "Confirmação recebida.", nova_confirmacao: true }, { status: 202 }));
     await vi.waitFor(() => expect(renderizar(3).html).toContain("Confirmação recebida."));
     expect(renderizar(3).html).toContain("Também me afeta: 4.");
-    expect(hooks.refresh).toHaveBeenCalledTimes(1);
+    expect(recarregar).toHaveBeenCalledTimes(1);
 
     inicial.clicar();
     expect(post).toHaveBeenCalledTimes(1);
@@ -91,7 +93,7 @@ describe("Contagem de participação no detalhe", () => {
     await vi.waitFor(() => expect(renderizar(7).desabilitado).toBe(false));
     expect(renderizar(7).html).toContain("Também me afeta: 7.");
     renderizar(7).clicar();
-    await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(recarregar).toHaveBeenCalledTimes(1));
     expect(renderizar(7).html).toContain("Também me afeta: 7.");
     expect(renderizar(8).html).toContain("Também me afeta: 8.");
     expect(post).toHaveBeenCalledTimes(2);
@@ -107,9 +109,9 @@ describe("Contagem de participação no detalhe", () => {
     await vi.waitFor(() => expect(renderizar(7).html).toContain("Não foi possível confirmar o envio."));
     expect(renderizar(7).desabilitado).toBe(false);
     expect(renderizar(7).html).toContain("Também me afeta: 7.");
-    expect(hooks.refresh).not.toHaveBeenCalled();
+    expect(recarregar).not.toHaveBeenCalled();
     renderizar(7).clicar();
-    await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(recarregar).toHaveBeenCalledTimes(1));
     expect(renderizar(7).html).toContain("Também me afeta: 7.");
     expect(post).toHaveBeenCalledTimes(2);
   });

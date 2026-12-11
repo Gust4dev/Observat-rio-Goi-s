@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,9 +9,9 @@ import { SeloDemonstracao } from "@/components/SeloDemonstracao";
 import { RespostaOficial } from "@/components/RespostaOficial";
 import { ContagemAfeta, ParticipacaoRelato } from "@/components/ParticipacaoRelato";
 import { participacaoProtegidaVercel } from "@/lib/registro/staging";
-import { obterProblema, urlImagem } from "@/lib/dados/consultas";
+import { obterComentariosPublicos, obterProblema, urlImagem } from "@/lib/dados/consultas";
+import type { ComentarioPublico } from "@/lib/dados/schemas";
 import { z } from "zod";
-import { segredoAdmin } from "@/lib/modo/modo";
 import { modoAtual } from "@/lib/modo/servidor";
 import { formatarData } from "@/lib/formato";
 import { descricaoSituacao, temDocumentacaoResolucao } from "@/lib/situacao";
@@ -21,11 +20,14 @@ import { resolucaoPublica, situacaoPublica, urlPublica } from "./publico";
 // ID inválido intencional: não consulta o banco ao prerenderizar o exemplo.
 export function generateStaticParams() { return [{ id: "exemplo" }]; }
 
+async function buscarRelato(id: string) {
+  const publico = await obterProblema(id);
+  return publico ?? ((await modoAtual()).gerados ? await obterProblema(id, true) : null);
+}
+
 export async function generateMetadata({ params }: PageProps<"/problema/[id]">): Promise<Metadata> {
   const { id } = await params;
-  const publico = await obterProblema(id);
-  const demonstracao = !publico && (await modoAtual()).gerados;
-  const dados = publico ?? (demonstracao ? await obterProblema(id, true) : null);
+  const dados = await buscarRelato(id);
   if (!dados) return { title: "Relato não encontrado", description: "Relato não encontrado.", robots: { index: false, follow: false } };
   const p = dados.problema;
   const description = `${p.gerado ? "Dado gerado (fictício) · " : ""}${p.categoria_nome} em ${p.municipio_nome} — situação: ${situacaoPublica(dados)}`;
@@ -44,22 +46,15 @@ function linkSeguro(texto: string): boolean {
 }
 
 export default async function PaginaProblema(props: PageProps<"/problema/[id]">) {
-  // Antes de Suspense: ausência pública e inexistência seguem o mesmo notFound.
   const { id } = await props.params;
-  const dados = await obterProblema(id);
-  if (dados) return <DetalheRelato dados={dados} />;
-  if (!z.uuid().safeParse(id).success || !segredoAdmin()) notFound();
-  return <Suspense fallback={null}><DetalheDemonstracao id={id} /></Suspense>;
-}
-
-async function DetalheDemonstracao({ id }: { id: string }) {
-  if (!(await modoAtual()).gerados) notFound();
-  const dados = await obterProblema(id, true);
+  if (!z.uuid().safeParse(id).success) notFound();
+  const dados = await buscarRelato(id);
   if (!dados) notFound();
-  return <DetalheRelato dados={dados} />;
+  const comentarios = await obterComentariosPublicos(id);
+  return <DetalheRelato dados={dados} comentarios={comentarios} />;
 }
 
-function DetalheRelato({ dados }: { dados: NonNullable<Awaited<ReturnType<typeof obterProblema>>> }) {
+function DetalheRelato({ dados, comentarios }: { dados: NonNullable<Awaited<ReturnType<typeof obterProblema>>>; comentarios: ComentarioPublico[] }) {
   const { problema: p, imagens, atualizacoes, respostas } = dados;
   const resolucao = resolucaoPublica(dados);
   const documentacao = { justificativa: resolucao?.texto ?? null, evidencia: resolucao?.evidencia ?? null };
@@ -88,9 +83,12 @@ function DetalheRelato({ dados }: { dados: NonNullable<Awaited<ReturnType<typeof
       {fotos.length ? <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">{fotos.map((f, i) => <li key={f.id}><figure><div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-borda bg-superficie"><Image src={f.url} alt={f.descricao} fill sizes="(min-width: 640px) 328px, 100vw" loading="lazy" className="object-contain" /></div><figcaption className="mt-2 text-sm text-texto-suave">Foto {i + 1}. {f.descricao}</figcaption></figure></li>)}</ul> : <p className="text-texto-suave">Nenhuma foto publicada.</p>}
     </section>
     <section aria-labelledby="titulo-linha" className="flex flex-col gap-3"><h2 id="titulo-linha">Atualizações</h2><LinhaDoTempo itens={atualizacoes.map(a => ({ id: a.id, tipo: a.tipo, situacaoNova: a.situacao_nova, texto: a.texto, evidencia: a.evidencia, criadoEm: a.criado_em }))} /></section>
+    <section aria-labelledby="titulo-comentarios" className="flex flex-col gap-3"><h2 id="titulo-comentarios">Comentários da equipe</h2>
+      {comentarios.length ? <ol className="space-y-3">{comentarios.map(comentario => <li key={comentario.id} className="rounded-lg border border-borda p-4"><p className="font-semibold">{comentario.autor}</p><p className="mt-2 whitespace-pre-line">{comentario.texto}</p><time className="mt-2 block text-sm text-texto-suave" dateTime={comentario.criado_em}>{formatarData(comentario.criado_em)}</time></li>)}</ol> : <p className="text-texto-suave">Ainda não há comentários da equipe.</p>}
+    </section>
     {!p.gerado && <section aria-labelledby="titulo-acoes" className="flex flex-col gap-3"><h2 id="titulo-acoes">Acompanhe este relato</h2>
       {url ? <a className="inline-flex min-h-12 items-center justify-center rounded-lg bg-acao px-4 py-3 text-acao-texto" href={`https://wa.me/?text=${encodeURIComponent(url)}`} rel="noopener noreferrer">Compartilhar no WhatsApp</a> : <p>Compartilhamento indisponível enquanto o endereço público não estiver configurado.</p>}
-      {participacaoProtegidaVercel() ? <ParticipacaoRelato key={p.id} id={p.id} afeta={process.env.AFETA_HABILITADO === "true"} totalInicial={p.confirmacoes_total} /> : <>
+      {participacaoProtegidaVercel() ? <ParticipacaoRelato key={p.id} id={p.id} afeta totalInicial={p.confirmacoes_total} /> : <>
       <ContagemAfeta total={p.confirmacoes_total} />
       <button type="button" disabled aria-describedby="acoes-indisponiveis" className="min-h-12 rounded-lg border border-borda px-4">Também me afeta — indisponível</button>
       <button type="button" disabled aria-describedby="acoes-indisponiveis" className="min-h-12 rounded-lg border border-borda px-4">Sinalizar este relato — indisponível</button>

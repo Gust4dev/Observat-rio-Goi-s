@@ -2,13 +2,14 @@ import { caminhoImagemValido } from './caminho-imagem.mjs';
 import { supabaseApiHeaders } from '../supabase-keys.mjs';
 const DIA = 86400000;
 const PUBLICA = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.jpg$/;
+const PROJETO_AUTORIZADO = 'https://hvekgzxuciyewtybwads.supabase.co';
 /** Shared by manual CLI and cron; returns no paths or secrets. */
 export async function limparImagens({ base, key, apply = false, now = Date.now(), fetch: transportar = globalThis.fetch }) {
  const origem = new URL(base);
- if (origem.protocol !== 'https:' || origem.username || origem.password || origem.port || origem.pathname !== '/' || origem.search || origem.hash || !key) throw Error('Configuração inválida');
+ if (origem.origin !== PROJETO_AUTORIZADO || origem.username || origem.password || origem.pathname !== '/' || origem.search || origem.hash || !key) throw Error('Configuração inválida');
  const headers = { ...supabaseApiHeaders(key), 'Content-Type': 'application/json' };
  async function api(path, init = {}) {
-  const r = await transportar(new URL(path, origem), { ...init, headers, cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  const r = await transportar(new URL(path, origem), { ...init, headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw Error('Limpeza indisponível'); const dados = await r.json();
   if (!Array.isArray(dados)) throw Error('Resposta inválida'); return dados;
  }
@@ -29,7 +30,7 @@ export async function limparImagens({ base, key, apply = false, now = Date.now()
   }
   for (const item of itens) {
    const caminho = prefix ? `${prefix}/${item.name}` : item.name;
-   if (bucket === 'imagens-quarentena' && !item.id && depth < 2 && (depth === 0 ? /^[a-f0-9]{64}$/.test(item.name) : /^[1-3]$/.test(item.name))) { await scan(bucket, caminho, depth + 1); continue; }
+   if (bucket === 'imagens-quarentena' && !item.id && depth < 2 && (depth === 0 ? caminhoImagemValido(`${item.name}/1/${"0".repeat(64)}.jpg`) : /^[1-3]$/.test(item.name))) { await scan(bucket, caminho, depth + 1); continue; }
    const valido = bucket === 'imagens-quarentena' ? caminhoImagemValido(caminho) : PUBLICA.test(caminho);
    const criado = Date.parse(item.created_at);
    if (!valido || !item.id || !Number.isFinite(criado) || criado >= now - DIA) continue;

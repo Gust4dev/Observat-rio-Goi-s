@@ -6,11 +6,13 @@ import { consultar, type OpcoesConsulta } from "./rest";
 import {
   atualizacaoSchema, categoriaSchema, imagemSchema, indicadoresGeraisSchema, indicadorMunicipioCategoriaSchema,
   municipioCoberturaSchema, COLUNAS_MUNICIPIO_COBERTURA, municipioSchema, problemaDetalheSchema, problemaListaSchema, respostaSchema,
+  comentarioPublicoSchema, COLUNAS_COMENTARIO_PUBLICO,
   COLUNAS_ATUALIZACAO, COLUNAS_CATEGORIA, COLUNAS_IMAGEM, COLUNAS_INDICADORES_GERAIS,
   COLUNAS_INDICADOR_MUNICIPIO_CATEGORIA, COLUNAS_MUNICIPIO, COLUNAS_PROBLEMA_DETALHE, COLUNAS_PROBLEMA_LISTA,
   COLUNAS_RESPOSTA, COLUNAS_SEMANA, comGerado, semanaSchema,
   type Atualizacao, type Categoria, type Imagem, type IndicadoresGerais, type Municipio, type ProblemaDetalhe,
   type ProblemaLista, type Resposta,
+  type ComentarioPublico,
 } from "./schemas";
 import {
   codificarCursor, decodificarCursor, idSchema, lerBuscaMunicipio, lerFiltros, slugSchema, TAMANHO_PAGINA,
@@ -150,6 +152,24 @@ export async function obterProblema(id: string, gerados = false): Promise<{
   const problema = problemas[0];
   if (!problema) return null;
   return { problema, imagens, atualizacoes, respostas };
+}
+
+export async function obterComentariosPublicos(id: string): Promise<ComentarioPublico[]> {
+  "use cache";
+  cacheLife("minutes");
+  const v = idSchema.safeParse(id);
+  if (!v.success) return [];
+  cacheTag(`problema:${v.data}`);
+  return consultar(
+    "v_comentarios_publicos",
+    {
+      select: COLUNAS_COMENTARIO_PUBLICO,
+      filtros: [["ocorrencia_id", `eq.${v.data}`]],
+      ordem: [{ coluna: "criado_em", direcao: "asc" }, { coluna: "id", direcao: "asc" }],
+      limite: 200,
+    },
+    comentarioPublicoSchema,
+  );
 }
 
 export async function obterMunicipio(slug: string, gerados = false): Promise<{ slug: string; nome: string; total: number; ativo_acompanhamento: boolean } | null> {

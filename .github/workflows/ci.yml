@@ -49,10 +49,10 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-dummy-key
           SUPABASE_SECRET_KEY: sb_secret_ci-dummy-key
           SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.ci-dummy-signature
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ci-dummy-site-key
           NEXT_PUBLIC_SITE_URL: https://ci.example.invalid
       - name: Check privileged key markers in public bundle
         run: npm run ci:check-public-bundle
         env:
+          # Synthetic markers exercise the same check used by the build above.
           SUPABASE_SECRET_KEY: sb_secret_ci-dummy-key
           SUPABASE_SERVICE_ROLE_KEY: eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.ci-dummy-signature

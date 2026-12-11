@@ -74,6 +74,24 @@ await db.exec(await ler('migracao_026_test.sql'));
 console.log('ok    migracao_026_test.sql');
 await db.exec(await ler('../027_dados_gerados.sql'));
 console.log('ok    027_dados_gerados.sql');
+await db.exec(`
+  create schema storage;
+  create table storage.objects (bucket_id text not null, name text not null);
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon;
+  grant select, insert, update, delete on storage.objects to anon;
+  insert into storage.objects values ('bucket_alheio', 'privado.jpg');
+`);
+await db.exec(await ler('../028_site_publico.sql'));
+await db.exec(await ler('migracao_028_test.sql'));
+console.log('ok    migracao_028_test.sql');
+await db.exec(await ler('../029_remover_tokens_limites.sql'));
+await db.exec(await ler('migracao_029_test.sql'));
+console.log('ok    migracao_029_test.sql');
+await db.exec(await ler('../030_identidade_clientes.sql'));
+await db.exec(await ler('migracao_030_test.sql'));
+console.log('ok    migracao_030_test.sql');
+await db.exec(await ler('../031_relato_autoria_comentarios.sql'));
 try {
   const n = await verificarColunasViews(db, path.join(dir, '../colunas-publicas.json'));
   console.log('ok   ', 'colunas-views (' + n + ' views)');
@@ -81,6 +99,45 @@ try {
   console.error('FALHA em colunas-views ->', e.message);
   process.exit(1);
 }
+// Uma autorização antiga diretamente na coluna sobrevive ao REVOKE da tabela.
+await db.exec(`
+  grant select (autor_user_id) on public.ocorrencias to authenticated;
+  grant select (contato) on public.respostas to public;
+  grant select (depois) on public.historico_moderacao to anon;
+  grant select (name) on storage.objects to anon;
+`);
+await db.exec(await ler('../032_papeis_acesso_convites.sql'));
+await db.exec(await ler('migracao_032_test.sql'));
+console.log('ok    migracao_032_test.sql');
+await db.exec(await ler('migracao_031_test.sql'));
+console.log('ok    migracao_031_test.sql');
+await db.exec(`
+  create table auth.sessions (
+    id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
+    not_after timestamptz, factor_id uuid, aal text not null default 'aal1'
+  );
+  create table auth.mfa_factors (
+    id uuid primary key, user_id uuid not null references auth.users(id) on delete cascade,
+    factor_type text not null, status text not null, created_at timestamptz not null default clock_timestamp()
+  );
+  create table auth.mfa_amr_claims (
+    session_id uuid not null references auth.sessions(id) on delete cascade,
+    authentication_method text not null, updated_at timestamptz not null,
+    primary key (session_id, authentication_method)
+  );
+`);
+await db.exec(await ler('../033_sessoes_mfa_abuso.sql'));
+await db.exec(await ler('migracao_033_test.sql'));
+console.log('ok    migracao_033_test.sql');
+await db.exec(await ler('../034_imagens_privadas_clientes.sql'));
+await db.exec(await ler('migracao_034_test.sql'));
+console.log('ok    migracao_034_test.sql');
+await db.exec(await ler('../035_autorizacao_serializada.sql'));
+await db.exec(await ler('migracao_035_test.sql'));
+console.log('ok    migracao_035_test.sql');
+await db.exec(await ler('acesso_final_test.sql'));
+console.log('ok    acesso_final_test.sql');
+
 // ---- seeds (banco novo: os testes acima já inseriram municípios/ocorrências próprios)
 {
   const falha = (m) => { console.error('FALHA em seed_test ->', m); process.exit(1); };

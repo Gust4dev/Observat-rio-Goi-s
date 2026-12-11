@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 
 const motivos = [
   ["dado_pessoal", "Dados pessoais"], ["acusacao_sem_base", "Acusação sem base"],
@@ -14,7 +13,6 @@ export function ContagemAfeta({ total }: { total: number }) {
 }
 
 export function ParticipacaoRelato({ id, afeta, totalInicial }: { id: string; afeta: boolean; totalInicial: number }) {
-  const router = useRouter();
   const envioEmCurso = useRef(false);
   const afetaConfirmado = useRef(false);
   const [ocupado, setOcupado] = useState(false);
@@ -45,7 +43,7 @@ export function ParticipacaoRelato({ id, afeta, totalInicial }: { id: string; af
           afetaConfirmado.current = true;
           setConfirmado(true);
           setMensagem("Confirmação recebida.");
-          router.refresh();
+          window.location.reload();
         } else {
           setMensagem("Envio recebido para revisão.");
         }

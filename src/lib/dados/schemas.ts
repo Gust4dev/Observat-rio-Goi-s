@@ -106,6 +106,16 @@ export const respostaSchema = z.object({
 });
 export type Resposta = z.infer<typeof respostaSchema>;
 
+export const COLUNAS_COMENTARIO_PUBLICO = ["id", "ocorrencia_id", "autor", "texto", "criado_em"] as const;
+export const comentarioPublicoSchema = z.object({
+  id: z.number().int(),
+  ocorrencia_id: uuid,
+  autor: z.string(),
+  texto: z.string(),
+  criado_em: timestamp,
+});
+export type ComentarioPublico = z.infer<typeof comentarioPublicoSchema>;
+
 export const COLUNAS_INDICADORES_GERAIS = [
   "total_ocorrencias", "municipios_com_registros", "com_resposta_oficial", "resolvidas_documentadas",
 ] as const;

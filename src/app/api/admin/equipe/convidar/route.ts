@@ -1,2 +1,3 @@
-import { handleAdmin } from "@/lib/admin/handlers/http";
-export async function POST(req: Request) { return handleAdmin(req, "equipe-convidar"); }
+import { handleEquipe } from "@/lib/admin/handlers/equipe";
+
+export async function POST(req: Request) { return handleEquipe(req, "convidar"); }

@@ -13,20 +13,21 @@ async function arquivosRecursivos(dir) {
 }
 
 export async function assertNoSecretInPublicBundle(buildDir, markers) {
-  const validos = markers.filter((marker) => typeof marker === 'string' && marker.length > 0);
-  if (validos.length === 0) throw new Error('Public bundle guard requires a dummy privileged-key marker.');
+  const validos = markers
+    .filter((marker) => typeof marker === 'string' && marker.trim().length > 0)
+    .map((marker) => Buffer.from(marker.trim()));
   const publicDir = path.join(buildDir, 'static');
   const files = await arquivosRecursivos(publicDir);
   for (const file of files) {
     const contents = await readFile(file);
-    if (validos.some((marker) => contents.includes(Buffer.from(marker)))) {
+    if (validos.some((marker) => contents.includes(marker)) || /\bsb_secret_[A-Za-z0-9_-]{24,}/.test(contents.toString('utf8'))) {
       throw new Error('Privileged key marker found in a public bundle.');
     }
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const markers = [process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY, process.env.MODO_ADMIN_SEGREDO];
+  const markers = [process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY];
   try {
     await assertNoSecretInPublicBundle(path.resolve(process.env.NEXT_BUILD_DIR ?? '.next'), markers);
     console.log('ok public bundle excludes privileged key markers');

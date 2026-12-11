@@ -7,6 +7,7 @@ const colunas = {
   v_imagens_publicas: ['id', 'ocorrencia_id', 'ordem', 'descricao_publica'],
   v_atualizacoes_publicas: ['id', 'ocorrencia_id', 'tipo', 'situacao_nova', 'texto', 'evidencia', 'criado_em'],
   v_respostas_publicas: ['id', 'ocorrencia_id', 'autor_vinculo', 'texto', 'publicada_em'],
+  v_comentarios_publicos: ['id', 'ocorrencia_id', 'autor', 'texto', 'criado_em'],
   v_indicadores_gerais: ['total_ocorrencias', 'municipios_com_registros', 'com_resposta_oficial', 'resolvidas_documentadas'],
   v_indicadores_municipio_categoria: ['municipio_slug', 'municipio_nome', 'categoria_slug', 'categoria_nome', 'total'],
   v_indicadores_mensal: ['mes', 'total'],
@@ -58,7 +59,7 @@ describe('contrato de staging somente leitura', () => {
     const resultado = executar();
     expect(resultado.status).toBe(0);
     expect(resultado.saida).toContain('CONTRATO OK');
-    expect(resultado.chamadas).toHaveLength(12);
+    expect(resultado.chamadas).toHaveLength(13);
     for (const chamada of resultado.chamadas) {
       const url = new URL(chamada.url);
       expect(url.origin).toBe(origem);

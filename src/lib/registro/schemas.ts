@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { tokenSchema } from "./token";
-
 export const LIMITE_TITULO = 120;
 export const LIMITE_DESCRICAO = 4000;
 
@@ -22,7 +20,6 @@ function texto(minimo: number, maximo: number, mensagem: string) {
 }
 
 const slug = z.string().min(1).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-export const tokenHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const chaveIdempotenciaSchema = z.uuid();
 
 export const registroSchema = z.strictObject({
@@ -30,12 +27,8 @@ export const registroSchema = z.strictObject({
   categoria: slug,
   titulo: texto(5, LIMITE_TITULO, "Escreva um título de 5 a 120 caracteres.").refine((v) => !/[\r\n\t]/.test(v), "Escreva o título em uma linha."),
   descricao: texto(20, LIMITE_DESCRICAO, "Conte o que está acontecendo em 20 a 4000 caracteres."),
-  token_hash: tokenHashSchema,
   chave_idempotencia: chaveIdempotenciaSchema,
-  aceite_publicacao_imediata: z.literal(true).optional(),
-  turnstile: z.string().min(1).max(2048),
 });
-export const registroProtegidoVercelSchema = registroSchema.partial({ turnstile: true });
-export const acompanharSchema = z.strictObject({ token: tokenSchema });
-export const excluirSchema = z.strictObject({ token: tokenSchema, confirmacao: z.literal(true) });
+export const acompanharSchema = z.strictObject({ id: z.uuid() });
+export const excluirSchema = z.strictObject({ id: z.uuid() });
 export type EntradaRegistro = z.infer<typeof registroSchema>;

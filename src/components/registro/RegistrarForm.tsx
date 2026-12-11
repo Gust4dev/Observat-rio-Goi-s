@@ -1,59 +1,45 @@
 "use client";
 
-import Script from "next/script";
 import { AvisoConexao } from "@/components/AvisoConexao";
 import { EtapaFotos, type FotoRegistro } from "./EtapaFotos";
 import { protegerFotosNaoEnviadas } from "./envio-fotos";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { gerarToken, hashToken, tokenSchema } from "@/lib/registro/token";
 import { LIMITE_DESCRICAO, LIMITE_TITULO } from "@/lib/registro/schemas";
-import { criarCorpoRegistro, criarLinkPrivado, permiteEditarAposErro } from "./fluxo";
+import { criarCorpoRegistro, permiteEditarAposErro } from "./fluxo";
 
 import { ETAPAS, validarEtapa, lerRascunho, enviarRegistro } from "./etapas";
 
 type Opcao = { slug: string; nome: string };
 type Campos = { municipio: string; categoria: string; titulo: string; descricao: string };
-type Tentativa = Campos & { token: string; tokenHash: string; chaveIdempotencia: string };
-type Props = { municipios: Opcao[]; categorias: Opcao[]; siteKey?: string; captchaObrigatorio: boolean; registroDisponivel: boolean; municipioInicial?: string; fotosHabilitadas?: boolean; publicacaoImediata?: boolean };
-const STORAGE_KEY = "og.registro.m3.v1";
-const DRAFT_KEY = "og.registro.rascunho.v1";
+type Tentativa = Campos & { chaveIdempotencia: string };
+type Props = { userId: string; municipios: Opcao[]; categorias: Opcao[]; municipioInicial?: string; fotosHabilitadas?: boolean; publicacaoImediata?: boolean };
 const VAZIO: Campos = { municipio: "", categoria: "", titulo: "", descricao: "" };
 
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (container: HTMLElement, options: { sitekey: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void }) => string;
-      reset: (widgetId?: string) => void;
-    };
-  }
-}
-
-function lerTentativa(): Tentativa | null {
+function lerTentativa(storageKey: string): Tentativa | null {
   try {
-    const salvo = localStorage.getItem(STORAGE_KEY);
+    const salvo = localStorage.getItem(storageKey);
     if (!salvo) return null;
     const v: unknown = JSON.parse(salvo);
     if (!v || typeof v !== "object") throw new Error();
     const t = v as Record<string, unknown>;
-    if (!tokenSchema.safeParse(t.token).success || typeof t.tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(t.tokenHash)
-      || typeof t.chaveIdempotencia !== "string" || !/^[0-9a-f-]{36}$/i.test(t.chaveIdempotencia)
+    if (typeof t.chaveIdempotencia !== "string" || !/^[0-9a-f-]{36}$/i.test(t.chaveIdempotencia)
       || typeof t.municipio !== "string" || typeof t.categoria !== "string" || typeof t.titulo !== "string" || typeof t.descricao !== "string"
       || t.titulo.length > LIMITE_TITULO || t.descricao.length > LIMITE_DESCRICAO) throw new Error();
     return t as Tentativa;
   } catch {
-    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    try { localStorage.removeItem(storageKey); } catch {}
     return null;
   }
 }
 
 function mensagens(codigo: string | undefined, status: number): string {
   if (status === 503 || codigo === "indisponivel") return "Registro indisponível no momento. Tente novamente mais tarde.";
-  if (status === 429 || codigo === "limite_excedido") return "Muitos envios em pouco tempo. Tente de novo mais tarde.";
-  if (codigo === "captcha_invalido") return "A verificação expirou ou não foi concluída. Faça a verificação e tente novamente.";
-  return "Não conseguimos enviar agora. Seus campos e o link privado continuam salvos neste aparelho. Tente novamente.";
+  return "Não conseguimos enviar agora. Seus campos continuam salvos neste aparelho. Tente novamente.";
 }
 
-export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigatorio = true, registroDisponivel = false, municipioInicial = "", fotosHabilitadas = false, publicacaoImediata = false }: Props) {
+export function RegistrarForm({ userId, municipios, categorias, municipioInicial = "", fotosHabilitadas = true, publicacaoImediata = true }: Props) {
+  const storageKey = `og.registro.m3.v1:${userId}`;
+  const draftKey = `og.registro.rascunho.v1:${userId}`;
   const [aceitouPublicacao, setAceitouPublicacao] = useState(false);
   const [campos, setCampos] = useState<Campos>({ ...VAZIO, municipio: municipios.some(m => m.slug === municipioInicial) ? municipioInicial : "" });
   const [etapa, setEtapa] = useState(0);
@@ -65,18 +51,14 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
   const [armazenamentoErro, setArmazenamentoErro] = useState(false);
   const tituloEtapa = useRef<HTMLHeadingElement>(null);
   const [tentativa, setTentativa] = useState<Tentativa | null>(null);
-  const [captcha, setCaptcha] = useState("");
-  const [captchaPronto, setCaptchaPronto] = useState(false);
   const [estado, setEstado] = useState<"pronto" | "enviando" | "erro" | "sucesso">("pronto");
   const [erro, setErro] = useState("");
   const [errosCampos, setErrosCampos] = useState<Partial<Record<keyof Campos, string>>>({});
   const [protocolo, setProtocolo] = useState("");
+  const [ocorrenciaId, setOcorrenciaId] = useState("");
   const [mensagemLink, setMensagemLink] = useState("");
   const resumo = useRef<HTMLDivElement>(null);
-  const captchaEl = useRef<HTMLDivElement>(null);
-  const widgetId = useRef<string | undefined>(undefined);
-  const bloqueado = !registroDisponivel || (captchaObrigatorio && !siteKey) || !municipios.length || !categorias.length;
-  const faltaCaptcha = captchaObrigatorio && !captcha;
+  const bloqueado = !municipios.length || !categorias.length;
   const totalEtapas = fotosHabilitadas ? 5 : 4;
   const numeroEtapa = etapa + 1 - (!fotosHabilitadas && etapa > 3 ? 1 : 0);
   useEffect(() => {
@@ -87,17 +69,17 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
     let ativo = true;
     void (async () => {
       let draft: Campos | null = null;
-      try { draft = lerRascunho(localStorage.getItem(DRAFT_KEY)); } catch { setArmazenamentoErro(true); }
+      try { draft = lerRascunho(localStorage.getItem(draftKey)); } catch { setArmazenamentoErro(true); }
       if (draft && ativo) setCampos(draft);
-      const salvo = lerTentativa();
-      if (salvo && await hashToken(salvo.token) === salvo.tokenHash && ativo) {
+      const salvo = lerTentativa(storageKey);
+      if (salvo && ativo) {
         setTentativa(salvo);
         setCampos({ municipio: salvo.municipio, categoria: salvo.categoria, titulo: salvo.titulo, descricao: salvo.descricao });
-      } else if (salvo) localStorage.removeItem(STORAGE_KEY);
+      } else if (salvo) localStorage.removeItem(storageKey);
       if (ativo) setCarregado(true);
     })();
     return () => { ativo = false; };
-  }, []);
+  }, [draftKey, storageKey]);
 
   useEffect(() => {
     if (!carregado || estado === "sucesso") return;
@@ -105,28 +87,18 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
     void Promise.resolve().then(() => {
       if (!ativo) return;
       try {
-        if (Object.values(campos).every(v => !v)) { localStorage.removeItem(DRAFT_KEY); setSalvo(false); }
-        else { localStorage.setItem(DRAFT_KEY, JSON.stringify(campos)); setSalvo(true); }
+        if (Object.values(campos).every(v => !v)) { localStorage.removeItem(draftKey); setSalvo(false); }
+        else { localStorage.setItem(draftKey, JSON.stringify(campos)); setSalvo(true); }
       } catch { setArmazenamentoErro(true); setSalvo(false); }
     });
     return () => { ativo = false; };
-  }, [campos, carregado, estado]);
+  }, [campos, carregado, draftKey, estado]);
 
   function mudarEtapa(proxima: number) {
     if (!fotosHabilitadas && proxima === 3) proxima = etapa === 4 ? 2 : 4;
     setErrosCampos({}); setErro(""); setEtapa(proxima);
     requestAnimationFrame(() => tituloEtapa.current?.focus());
   }
-
-  useEffect(() => {
-    if (!captchaObrigatorio || bloqueado || !captchaPronto || !siteKey || !captchaEl.current || !window.turnstile || widgetId.current) return;
-    widgetId.current = window.turnstile.render(captchaEl.current, {
-      sitekey: siteKey,
-      callback: setCaptcha,
-      "expired-callback": () => setCaptcha(""),
-      "error-callback": () => { setCaptcha(""); setErro("A verificação de segurança está indisponível. Tente novamente mais tarde."); },
-    });
-  }, [bloqueado, captchaObrigatorio, captchaPronto, siteKey]);
 
   function atualizar(campo: keyof Campos, valor: string) {
     setCampos((anterior) => ({ ...anterior, [campo]: valor }));
@@ -152,34 +124,30 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
     if (etapa >= 3 && fotos.some(f => f.contexto.trim().length < 3)) { setErro("Descreva o que cada foto mostra ou remova a foto antes de continuar."); return; }
     if (etapa < 4) { mudarEtapa(etapa + 1); return; }
     if (publicacaoImediata && !aceitouPublicacao) { setErro("Confirme que você entende que a publicação é imediata."); return; }
-    if (faltaCaptcha) { setErro("Conclua a verificação de segurança antes de enviar."); requestAnimationFrame(() => resumo.current?.focus()); return; }
     setEstado("enviando"); setErro("");
     try {
       let tentativaAtual = tentativa;
       if (!tentativaAtual) {
-        const token = gerarToken();
-        tentativaAtual = { ...campos, token, tokenHash: await hashToken(token), chaveIdempotencia: crypto.randomUUID() };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tentativaAtual));
+        tentativaAtual = { ...campos, chaveIdempotencia: crypto.randomUUID() };
+        try { localStorage.setItem(storageKey, JSON.stringify(tentativaAtual)); }
+        catch { setArmazenamentoErro(true); }
         setTentativa(tentativaAtual);
       }
-      const corpo = criarCorpoRegistro({ ...tentativaAtual, tokenHash: tentativaAtual.tokenHash, chaveIdempotencia: tentativaAtual.chaveIdempotencia, turnstile: captchaObrigatorio ? captcha : undefined, aceite_publicacao_imediata: publicacaoImediata && aceitouPublicacao ? true : undefined });
-      const confirmado = await enviarRegistro(corpo);
-      setProtocolo(confirmado); setEstado("sucesso"); localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(DRAFT_KEY);
+      const confirmado = await enviarRegistro(criarCorpoRegistro(tentativaAtual));
+      setProtocolo(confirmado.protocolo); setOcorrenciaId(confirmado.id); setEstado("sucesso");
+      try { localStorage.removeItem(storageKey); localStorage.removeItem(draftKey); } catch { setArmazenamentoErro(true); }
     } catch (falha) {
       const f = falha as { status?: number; codigo?: string };
       if (permiteEditarAposErro(f.codigo)) {
-        localStorage.removeItem(STORAGE_KEY);
+        try { localStorage.removeItem(storageKey); } catch { setArmazenamentoErro(true); }
         setTentativa(null);
         setErro("Revise os campos. Nenhum relato foi registrado; corrija os dados e tente novamente.");
       } else setErro(mensagens(f.codigo, f.status ?? 0));
       setEstado("erro"); requestAnimationFrame(() => resumo.current?.focus());
-    } finally {
-      setCaptcha("");
-      if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
-    }
+    } finally {}
   }
 
-  const link = tentativa ? criarLinkPrivado(typeof window === "undefined" ? "https://observatorio.test" : window.location.origin, tentativa.token) : "";
+  const link = ocorrenciaId ? `/acompanhar?id=${encodeURIComponent(ocorrenciaId)}` : "";
 
   async function copiarLink() {
     try {
@@ -189,35 +157,34 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
         campo.style.position = "fixed"; campo.style.opacity = "0"; document.body.append(campo); campo.select();
         const copiou = document.execCommand("copy"); campo.remove(); if (!copiou) throw new Error("copy unavailable");
       }
-      setMensagemLink("Link privado copiado.");
+      setMensagemLink("Link de acompanhamento copiado.");
     } catch { setMensagemLink("Não foi possível copiar. Abra o acompanhamento e copie o link pela barra do navegador."); }
   }
 
-  if (estado === "sucesso" && tentativa) return <section aria-labelledby="sucesso-titulo" className="space-y-5">
+  if (estado === "sucesso" && ocorrenciaId) return <section aria-labelledby="sucesso-titulo" className="space-y-5">
     <div className="rounded-cartao border border-borda bg-sucesso-fundo p-5" role="status">
       <h2 id="sucesso-titulo" tabIndex={-1} ref={(el) => el?.focus()} className="text-xl font-bold">Relato recebido</h2>
       <p className="mt-2">Protocolo: <strong>{protocolo}</strong></p>
     </div>
     <div className="rounded-cartao border border-borda bg-superficie p-5">
-      <h3 className="font-bold">Guarde seu link privado</h3>
-      <p className="mt-2">Este link é a única forma de acompanhar o relato e pedir sua exclusão. Quem tiver o link poderá fazer isso. Guarde-o em local seguro.</p>
+      <h3 className="font-bold">Acompanhar o relato</h3>
+      <p className="mt-2">Guarde este link para acompanhar o relato. Se ele for removido, abra o link e selecione <strong>Consultar motivo privado</strong> usando a mesma conta com que publicou.</p>
       <p className="mt-2 break-all text-sm">{link}</p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-        <button className="min-h-12 rounded-controle bg-acao px-4 font-semibold text-sobre-acao" onClick={() => void copiarLink()}>Copiar link privado</button>
+        <button className="min-h-12 rounded-controle bg-acao px-4 font-semibold text-sobre-acao" onClick={() => void copiarLink()}>Copiar link</button>
         <button className="min-h-12 rounded-controle border border-borda px-4 font-semibold" onClick={() => {
           if (navigator.share) void navigator.share({ title: "Acompanhar meu relato", url: link });
           else void copiarLink();
-        }}>Compartilhar link privado</button>
+        }}>Compartilhar link</button>
       </div>
       {mensagemLink && <p role="status" className="mt-3">{mensagemLink}</p>}
     </div>
-    {fotosHabilitadas && <EtapaFotos fotos={fotos} mudar={setFotos} token={tentativa.token} confirmado />}
+    {fotosHabilitadas && <EtapaFotos fotos={fotos} mudar={setFotos} ocorrenciaId={ocorrenciaId} confirmado />}
     <a className="inline-flex min-h-12 items-center font-semibold underline" href={link}>Abrir acompanhamento</a>
   </section>;
 
   return <>
     <AvisoConexao />
-    {captchaObrigatorio && !bloqueado && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onLoad={() => setCaptchaPronto(true)} onError={() => setErro("A verificação de segurança está indisponível. Tente novamente mais tarde.")} />}
     <form onSubmit={enviar} noValidate className="space-y-5">
       <h2 ref={tituloEtapa} tabIndex={-1} aria-live="polite" className="text-xl font-bold">Etapa {numeroEtapa} de {totalEtapas} · {ETAPAS[etapa]}</h2>
       <progress max={totalEtapas} value={numeroEtapa} aria-label={`Progresso: etapa ${numeroEtapa} de ${totalEtapas}`} className="w-full" />
@@ -225,7 +192,7 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
       {salvo && <p role="status">Rascunho salvo neste aparelho</p>}
       {armazenamentoErro && <p role="status">Não foi possível salvar o rascunho neste aparelho. Mantenha esta página aberta.</p>}
       {!tentativa && <button type="button" className="min-h-12 underline" onClick={() => setDescarte(true)}>Descartar rascunho</button>}
-      {descarte && <section aria-label="Confirmar descarte" className="rounded-controle border border-borda p-4"><p>Descartar o rascunho deste aparelho? Os campos serão apagados.</p><button type="button" className="min-h-12 px-3 underline" onClick={() => { try { localStorage.removeItem(DRAFT_KEY); } catch {} setCampos(VAZIO); setSalvo(false); setDescarte(false); mudarEtapa(0); }}>Confirmar descarte</button><button type="button" className="min-h-12 px-3 underline" onClick={() => setDescarte(false)}>Continuar preenchendo</button></section>}
+      {descarte && <section aria-label="Confirmar descarte" className="rounded-controle border border-borda p-4"><p>Descartar o rascunho deste aparelho? Os campos serão apagados.</p><button type="button" className="min-h-12 px-3 underline" onClick={() => { try { localStorage.removeItem(draftKey); } catch {} setCampos(VAZIO); setSalvo(false); setDescarte(false); mudarEtapa(0); }}>Confirmar descarte</button><button type="button" className="min-h-12 px-3 underline" onClick={() => setDescarte(false)}>Continuar preenchendo</button></section>}
       {erro && <div ref={resumo} tabIndex={-1} role="alert" className="rounded-controle border border-erro bg-erro-fundo p-4 text-erro">{erro}</div>}
       {Object.keys(errosCampos).length > 0 && <div ref={resumo} tabIndex={-1} role="alert" className="rounded-controle border border-erro bg-erro-fundo p-4 text-erro"><p>Confira estes campos:</p><ul className="list-inside list-disc">{Object.entries(errosCampos).map(([campo, texto]) => <li key={campo}><a className="underline" href={`#campo-${campo}`}>{texto}</a></li>)}</ul></div>}
       {bloqueado && <p role="status" className="rounded-controle bg-neutro-fundo p-4">Registro indisponível no momento. Tente novamente mais tarde.</p>}
@@ -256,14 +223,12 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
         </div>
       </fieldset>
       {fotosHabilitadas && etapa === 3 && <EtapaFotos fotos={fotos} mudar={setFotos} aoPreparar={setFotosPreparando} />}
-      {etapa === 4 && <section className="space-y-3"><h3 className="font-bold">Registro anônimo · confira seu relato</h3><p>Não coletamos nome, telefone ou contato.</p><dl className="space-y-2 break-words"><dt className="font-semibold">Município</dt><dd>{municipios.find(m => m.slug === campos.municipio)?.nome}</dd><dt className="font-semibold">Categoria</dt><dd>{categorias.find(c => c.slug === campos.categoria)?.nome}</dd><dt className="font-semibold">Título</dt><dd>{campos.titulo}</dd><dt className="font-semibold">Descrição</dt><dd className="whitespace-pre-wrap">{campos.descricao}</dd></dl></section>}
-      <p className="rounded-controle bg-neutro-fundo p-4">Não inclua nomes, telefones, documentos ou endereço residencial. {publicacaoImediata ? "O texto fica público ao enviar e outras pessoas podem copiá-lo. Guarde o link privado para pedir a retirada." : "Seu relato será analisado antes de aparecer no site."}</p>
+      {etapa === 4 && <section className="space-y-3"><h3 className="font-bold">Confira seu relato antes de publicar</h3><dl className="space-y-2 break-words"><dt className="font-semibold">Município</dt><dd>{municipios.find(m => m.slug === campos.municipio)?.nome}</dd><dt className="font-semibold">Categoria</dt><dd>{categorias.find(c => c.slug === campos.categoria)?.nome}</dd><dt className="font-semibold">Título</dt><dd>{campos.titulo}</dd><dt className="font-semibold">Descrição</dt><dd className="whitespace-pre-wrap">{campos.descricao}</dd></dl></section>}
+      <p className="rounded-controle bg-neutro-fundo p-4">O título e a descrição ficam públicos ao enviar e podem ser copiados. Evite incluir nomes, telefones, documentos ou endereço residencial. Visitantes não veem o vínculo do relato com sua conta. Dados de contato só podem ser consultados por administradores autorizados, no contexto administrativo.</p>
       {etapa === 4 && publicacaoImediata && <label className="flex items-center gap-3"><input type="checkbox" required checked={aceitouPublicacao} onChange={e => setAceitouPublicacao(e.target.checked)} />Entendo que o texto do relato será publicado imediatamente.</label>}
-      <p className="text-sm text-texto-suave">Os dados e a chave da tentativa ficam salvos neste aparelho até o envio ser confirmado. Em aparelho compartilhado, considere isso antes de continuar.</p>
-      {captchaObrigatorio && !bloqueado && <div hidden={etapa !== 4} className="min-h-16" aria-label="Verificação de segurança"><div ref={captchaEl} /></div>}
+      <p className="text-sm text-texto-suave">Os campos e a chave técnica de repetição ficam salvos neste aparelho até o envio ser confirmado.</p>
       {etapa > 0 && <button type="button" disabled={estado === "enviando" || fotosPreparando} className="min-h-12 w-full rounded-controle border border-borda px-5 font-semibold" onClick={() => mudarEtapa(etapa - 1)}>Voltar à etapa anterior</button>}
-      {etapa === 4 && faltaCaptcha && !bloqueado && <p id="motivo-envio">Conclua a verificação de segurança para enviar.</p>}
-      <button type="submit" aria-describedby={etapa === 4 && faltaCaptcha && !bloqueado ? "motivo-envio" : undefined} disabled={bloqueado || fotosPreparando || estado === "enviando" || estado === "sucesso" || (etapa === 4 && faltaCaptcha)} className="min-h-12 w-full rounded-controle bg-acao px-5 font-bold text-sobre-acao disabled:cursor-not-allowed disabled:opacity-60">
+      <button type="submit" disabled={bloqueado || fotosPreparando || estado === "enviando" || estado === "sucesso"} className="min-h-12 w-full rounded-controle bg-acao px-5 font-bold text-sobre-acao disabled:cursor-not-allowed disabled:opacity-60">
         {etapa < 4 ? "Continuar" : estado === "enviando" ? "Enviando relato…" : estado === "erro" ? "Tentar novamente" : "Enviar relato"}
       </button>
     </form>
@@ -271,5 +236,5 @@ export function RegistrarForm({ municipios, categorias, siteKey, captchaObrigato
 }
 
 export function SemJavaScript() {
-  return <noscript><p className="my-4 rounded-controle border border-borda bg-aviso-fundo p-4">Para registrar e gerar seu link privado com segurança, ative o JavaScript. Nenhum relato será enviado sem esse link.</p></noscript>;
+  return <noscript><p className="my-4 rounded-controle border border-borda bg-aviso-fundo p-4">Para registrar um relato, ative o JavaScript.</p></noscript>;
 }

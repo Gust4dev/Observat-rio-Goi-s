@@ -1,0 +1,52 @@
+{
+  "capacidades": {
+    "ler_dados_brutos": "Ler os dados brutos do sistema.",
+    "ler_relatos_moderacao": "Ler os relatos no contexto da moderação.",
+    "ler_contatos": "Consultar dados da conta no contexto administrativo.",
+    "comentar_relato": "Publicar comentários administrativos em relatos.",
+    "remover_relato_falso": "Marcar um relato como falso e removê-lo com motivo.",
+    "convidar_moderador": "Convidar moderadores nos limites aplicáveis à conta.",
+    "gerir_sistema": "Gerir contas, papéis e configurações da aplicação."
+  },
+  "papeis": {
+    "consulta_dados": {
+      "rotulo": "Consulta de dados",
+      "descricao": "Consulta de dados brutos do sistema em modo somente leitura.",
+      "capacidades": ["ler_dados_brutos"]
+    },
+    "moderador": {
+      "rotulo": "Admin moderador",
+      "descricao": "Consulta contatos, comenta e remove relatos falsos.",
+      "capacidades": [
+        "ler_relatos_moderacao",
+        "ler_contatos",
+        "comentar_relato",
+        "remover_relato_falso"
+      ]
+    },
+    "gestor": {
+      "rotulo": "Admin gestor",
+      "descricao": "Exerce as funções de moderação e convida moderadores.",
+      "capacidades": [
+        "ler_relatos_moderacao",
+        "ler_contatos",
+        "comentar_relato",
+        "remover_relato_falso",
+        "convidar_moderador"
+      ]
+    },
+    "dev": {
+      "rotulo": "Dev",
+      "descricao": "Acesso completo às funções da aplicação.",
+      "capacidades": [
+        "ler_dados_brutos",
+        "ler_relatos_moderacao",
+        "ler_contatos",
+        "comentar_relato",
+        "remover_relato_falso",
+        "convidar_moderador",
+        "gerir_sistema"
+      ]
+    }
+  }
+}

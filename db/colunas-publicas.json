@@ -40,6 +40,13 @@
     "texto",
     "publicada_em"
   ],
+  "v_comentarios_publicos": [
+    "id",
+    "ocorrencia_id",
+    "autor",
+    "texto",
+    "criado_em"
+  ],
   "v_indicadores_gerais": [
     "total_ocorrencias",
     "municipios_com_registros",
